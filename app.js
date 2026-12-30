@@ -112,3 +112,44 @@ const LOGO = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="215 30 110 110" w
 logoMarkup = () => `<button onclick="go('home')" class="inline-flex items-center gap-2.5 cursor-pointer"><span class="h-8 w-8 shrink-0">${LOGO}</span><span class="text-base font-bold tracking-tight">${BRAND.name}</span></button>`;
 document.head.insertAdjacentHTML("beforeend", `<link rel="icon" href="data:image/svg+xml,${encodeURIComponent(LOGO)}">`);
 render();
+
+// One account, one WhatsApp number
+FAQS[0] = { q: "Why do you ask for my WhatsApp number?", a: "Each account is tied to one number. It is only shared with members of a day's list after you agree to join that day." };
+
+handleRegister = async (e) => {
+  e.preventDefault();
+  const fd = new FormData(e.target);
+  const get = (k) => String(fd.get(k) || "");
+  const name = get("name").trim(), email = get("email").trim(), password = get("password");
+  let phone = get("phone").replace(/[\s()-]/g, "");
+  if (/^0\d{10}$/.test(phone)) phone = "+234" + phone.slice(1);
+  if (!name) return toast("Enter a display name.", "err");
+  if (!/^\+[1-9]\d{9,14}$/.test(phone)) return toast("Enter a valid WhatsApp number.", "err");
+  if (password.length < 8) return toast("Password must be at least 8 characters.", "err");
+  if (password !== get("confirm")) return toast("Passwords do not match.", "err");
+  const button = e.target.querySelector("[type=submit]");
+  button.disabled = true;
+  const { data, error } = await db.auth.signUp({ email, password, options: { data: { display_name: name, phone } } });
+  button.disabled = false;
+  if (error) return toast(error.message.includes("Database error") ? "That number may already have an account." : esc(error.message), "err");
+  if (!data.session) { toast("Check your email to confirm your account."); return go("login"); }
+  await loadUser(data.session);
+  toast("Account created.");
+  go("dashboard");
+};
+
+const numberlessRender = render;
+render = function () {
+  numberlessRender();
+  const app = document.getElementById("app");
+  const email = app.querySelector('form[onsubmit^="handleRegister"] [name=email]');
+  if (email) email.parentElement.insertAdjacentHTML("afterend", `<div><label class="block text-xs font-semibold mb-1">WhatsApp number</label><input name="phone" type="tel" required placeholder="e.g. 08012345678" class="${field}"/><p class="mt-1 text-xs">Use your real WhatsApp number. One account per number, and you can only submit this one.</p></div>`);
+  if (state.route === "register") {
+    const note = app.querySelector("div.sh-green-soft");
+    if (note) note.textContent = "Your number is only shared when you agree to join a day's list.";
+  }
+  app.querySelectorAll("p").forEach((p) => { if (p.textContent.includes("Never asked")) p.textContent = "Add your name, email and WhatsApp number. One account per number."; });
+  const input = app.querySelector('form[onsubmit^="handleSubmitNumber"] [name=phone]');
+  if (input && mine.registered) { input.value = mine.registered; input.readOnly = true; }
+};
+render();
