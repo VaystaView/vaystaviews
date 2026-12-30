@@ -1,6 +1,11 @@
 <!DOCTYPE html>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>VaystaViews: get more Status views, free to join</title>
+<meta property="og:title" content="👀 Need more Status views? Join VaystaViews FREE">
+<meta property="og:description" content="🚀 Grow your contacts daily. Great for business owners too!">
+<meta property="og:image" content="https://vaystaview.github.io/vaystaviews/vaystaviews-pfp.png">
+<meta property="og:url" content="https://vaystaview.github.io/vaystaviews/">
 <p id="msg">Loading VaystaViews…</p>
 <script>
 // Loads your original page (app.html) and connects it to Supabase
@@ -13,7 +18,7 @@
       '<script src="https://cdn.jsdelivr.net/npm/@tailwindcss/browser@4"><\/script>' +
       '<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"><\/script>');
     page = page.replace("</body>", () =>
-      '<script src="config.js"><\/script><script src="auth.js"><\/script><script src="app.js?v=2"><\/script></body>');
+      '<script src="config.js"><\/script><script src="auth.js"><\/script><script src="app.js?v=2"><\/script><script src="admin.js"><\/script></body>');
     document.open();
     document.write(page);
     document.close();
