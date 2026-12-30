@@ -59,7 +59,7 @@ handleSubmitNumber = async (e) => {
   e.preventDefault();
   const fd = new FormData(e.target);
   const { error } = await db.rpc("join_batch", { p_phone: String(fd.get("phone")), p_consent: fd.get("consent") === "on" });
-  if (error) return toast(esc(error.message), "err");
+  if (error) return toast(error.message.includes("on your account") ? "Use the number you signed up with." : esc(error.message), "err");
   toast("You are on today's list.");
   await refresh();
 };
@@ -150,6 +150,6 @@ render = function () {
   }
   app.querySelectorAll("p").forEach((p) => { if (p.textContent.includes("Never asked")) p.textContent = "Add your name, email and WhatsApp number. One account per number."; });
   const input = app.querySelector('form[onsubmit^="handleSubmitNumber"] [name=phone]');
-  if (input && mine.registered) { input.value = mine.registered; input.readOnly = true; }
+  if (input) input.placeholder = "The number you signed up with";
 };
 render();
