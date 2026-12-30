@@ -1,0 +1,98 @@
+// VaystaViews part 1: real submissions and downloads
+BRAND.name = "VaystaViews";
+document.title = "VaystaViews";
+FAQS.splice(2, 2, { q: "What happens if I miss the 6 PM deadline?", a: "You can join again when the next window opens at 6 AM Nigeria time." },
+  { q: "Who can see my number?", a: "Only members who join the same day's list, after you give consent." });
+let mine = { code: null, phone: "", count: 0, total: 0 };
+const card = "rounded-3xl border border-[var(--border)] bg-[var(--card)] p-5 space-y-3";
+const field = "w-full rounded-xl border border-[var(--border)] bg-[var(--background)] px-3 py-2.5 text-sm";
+const green = "rounded-xl sh-green px-4 py-3 text-sm font-bold cursor-pointer";
+
+async function refresh(session) {
+  let next = { code: null, phone: "", count: 0, total: 0 };
+  if (session === undefined) session = (await db.auth.getSession()).data.session;
+  if (session) {
+    const { data, error } = await db.rpc("my_today");
+    if (error) return toast("Could not load today's list.", "err");
+    next = data;
+  }
+  if (JSON.stringify(next) !== JSON.stringify(mine)) { mine = next; render(); }
+}
+
+const codeBox = () => `<div class="rounded-2xl sh-dark-card p-4 text-center"><div class="text-xs">Your password for this list</div><div class="mt-1 font-mono text-2xl font-extrabold text-emerald-400">${esc(mine.code)}</div></div>`;
+
+renderDashboard = (snap) => `<div class="sh-fade space-y-4">
+  <div class="${card}"><h1 class="text-xl font-extrabold">Welcome, ${esc(state.currentUser.displayName.split(" ")[0])}</h1>
+    <p class="text-xs">${mine.code ? "You have joined this list." : "You have not joined yet."} Days joined: ${mine.total}</p>
+    ${mine.code ? codeBox() : ""}
+    <button onclick="go('submit')" class="${green}">Submit WhatsApp number</button>
+    <button onclick="go('download')" class="${green}">Download contacts</button></div>
+  <div class="${card}"><p class="text-xs">${snap.target}</p>${countdownHtml(snap)}</div>
+  <form onsubmit="handleSaveProfile(event)" class="${card}"><div class="text-sm font-bold">Account settings</div>
+    <input name="displayName" value="${esc(state.currentUser.displayName)}" class="${field}"/>
+    <input name="email" readonly value="${esc(state.currentUser.email)}" class="${field}"/>
+    <button type="submit" class="${green}">Save changes</button></form></div>`;
+
+renderSubmit = (snap) => `<div class="sh-fade max-w-md mx-auto space-y-4">
+  <form onsubmit="handleSubmitNumber(event)" class="${card}">
+    <h1 class="text-lg font-extrabold">Submit number</h1>
+    <p class="text-xs">${snap.isOpen ? "Open now, closes at 6 PM Nigeria time." : "Closed. Open daily 6 AM to 6 PM Nigeria time."}</p>
+    <input name="phone" type="tel" required value="${esc(mine.phone || "")}" placeholder="Your WhatsApp number" class="${field}"/>
+    <label class="flex gap-2 text-xs"><input name="consent" type="checkbox" required/><span>I agree that other members who join today will receive my name and number.</span></label>
+    <button type="submit" ${snap.isOpen ? "" : "disabled"} class="w-full ${green} disabled:opacity-50">Submit number</button>
+  </form>${mine.code ? codeBox() : ""}</div>`;
+
+renderDownload = (snap) => `<div class="sh-fade max-w-md mx-auto">
+  <form onsubmit="handleDownload(event)" class="${card}">
+    <h1 class="text-lg font-extrabold">Today's list</h1>
+    <p class="text-xs">${mine.count} members joined. ${snap.isRel || snap.phase === "before_open" ? "The list is ready." : "It opens at 9 PM Nigeria time."}</p>
+    <input name="pass" required value="${esc(mine.code || "")}" placeholder="Your password" class="${field}"/>
+    <button type="submit" class="w-full ${green}">Download contacts</button>
+  </form></div>`;
+
+const soon = (title, text) => `<div class="${card}"><h1 class="text-lg font-extrabold">${title}</h1><p class="text-xs">${text}</p></div>`;
+renderPremium = () => soon("Premium", "Premium is coming soon.");
+renderAdmin = () => soon("Admin", "Real admin tools are coming next.");
+adCard = () => "";
+
+handleSubmitNumber = async (e) => {
+  e.preventDefault();
+  const fd = new FormData(e.target);
+  const { error } = await db.rpc("join_batch", { p_phone: String(fd.get("phone")), p_consent: fd.get("consent") === "on" });
+  if (error) return toast(esc(error.message), "err");
+  toast("You are on today's list.");
+  await refresh();
+};
+
+handleDownload = async (e) => {
+  e.preventDefault();
+  const { data, error } = await db.rpc("get_batch", { p_code: String(new FormData(e.target).get("pass")) });
+  if (error) return toast(esc(error.message), "err");
+  if (!data.length) return toast("No other members joined today.");
+  const clean = (v) => String(v).replace(/[\r\n;,\\]/g, " ");
+  const vcf = data.map((c) => `BEGIN:VCARD\r\nVERSION:3.0\r\nN:;${clean(c.name)};;;\r\nFN:${clean(c.name)}\r\nTEL;TYPE=CELL:${clean(c.phone)}\r\nEND:VCARD`).join("\r\n");
+  const a = document.createElement("a");
+  a.href = URL.createObjectURL(new Blob([vcf], { type: "text/vcard" }));
+  a.download = "vaystaviews-contacts.vcf";
+  a.click();
+};
+
+// Remove demo labels, test buttons and the Premium advert
+const oldRender = render;
+render = function () {
+  oldRender();
+  const app = document.getElementById("app");
+  app.querySelectorAll('button[onclick^="setClock"]').forEach((b) => b.remove());
+  app.querySelectorAll("span, p").forEach((el) => {
+    const t = el.textContent.trim();
+    if (t === "DEMO" || t === "Clock:") el.remove();
+    else if (t.includes("Demo Preview Mode")) el.textContent = "© 2026 VaystaViews";
+    else if (t.includes("demo account")) el.textContent = "Sign in to your VaystaViews account.";
+  });
+  app.querySelector('button[onclick="go(\'premium\')"].bg-emerald-500')?.closest("section")?.remove();
+};
+
+const loaderGo = go;
+go = (route) => { loaderGo(route); if (db) refresh(); };
+if (db) db.auth.onAuthStateChange((event, session) => setTimeout(() => refresh(session), 0));
+render();
