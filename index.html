@@ -1,0 +1,24 @@
+<!DOCTYPE html>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<p id="msg">Loading StatusHub…</p>
+<script>
+// Loads your original page (app.html) and connects it to Supabase
+(async () => {
+  try {
+    const res = await fetch("app.html", { cache: "no-store" });
+    if (!res.ok) throw new Error("app.html was not found");
+    let page = await res.text();
+    page = page.replace(/<script src="[^"]*tailwindcss[^"]*"><\/script>/, () =>
+      '<script src="https://cdn.jsdelivr.net/npm/@tailwindcss/browser@4"><\/script>' +
+      '<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"><\/script>');
+    page = page.replace("</body>", () =>
+      '<script src="config.js"><\/script><script src="auth.js"><\/script></body>');
+    document.open();
+    document.write(page);
+    document.close();
+  } catch (error) {
+    document.getElementById("msg").textContent = "Could not load: " + error.message;
+  }
+})();
+</script>
