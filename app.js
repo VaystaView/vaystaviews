@@ -106,3 +106,9 @@ const loaderGo = go;
 go = (route) => { loaderGo(route); if (db) refresh(); };
 if (db) db.auth.onAuthStateChange((event, session) => setTimeout(() => refresh(session), 0));
 render();
+
+// VaystaViews logo (Eye V)
+const LOGO = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="215 30 110 110" width="100%" height="100%"><rect x="215" y="30" width="110" height="110" rx="26" fill="#0a0c0b"/><path d="M235 66Q270 30 305 66Q270 102 235 66Z" fill="none" stroke="#22c55e" stroke-width="6" stroke-linejoin="round"/><circle cx="270" cy="66" r="9" fill="#fff"/><path d="M248 101L270 122L292 101" fill="none" stroke="#fff" stroke-width="8" stroke-linecap="round" stroke-linejoin="round"/></svg>`;
+logoMarkup = () => `<button onclick="go('home')" class="inline-flex items-center gap-2.5 cursor-pointer"><span class="h-8 w-8 shrink-0">${LOGO}</span><span class="text-base font-bold tracking-tight">${BRAND.name}</span></button>`;
+document.head.insertAdjacentHTML("beforeend", `<link rel="icon" href="data:image/svg+xml,${encodeURIComponent(LOGO)}">`);
+render();
