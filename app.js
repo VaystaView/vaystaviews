@@ -90,6 +90,16 @@ render = function () {
     else if (t.includes("demo account")) el.textContent = "Sign in to your VaystaViews account.";
   });
   app.querySelector('button[onclick="go(\'premium\')"].bg-emerald-500')?.closest("section")?.remove();
+  // Logged-in members see a different home button and greeting
+  if (state.route === "home" && state.currentUser.id) {
+    const start = app.querySelector('section button[onclick="go(\'register\')"]');
+    if (start) {
+      start.textContent = "Submit my number →";
+      start.setAttribute("onclick", "go('submit')");
+      const eyebrow = app.querySelector("section p");
+      if (eyebrow) eyebrow.textContent = "Welcome back, " + state.currentUser.displayName.split(" ")[0];
+    }
+  }
 };
 
 const loaderGo = go;
