@@ -190,7 +190,13 @@ async function review(id, ok) {
 renderPremium = () => {
   if (!vip) return para("Premium", ["Loading…"]);
   const status = vip.pay?.status;
-  const perks = ["⚡ Auto-join every day", "📥 Lists from days you joined in the last 7 days", "🗺️ Filter by state and business category", "🌅 List 15 minutes early", "⭐ Premium star", "🚫 No adverts"];
+  const perks = [
+    "⚡ <b>Join automatically.</b> We add your number every day, so you don't have to.",
+    "📥 <b>Missed a download?</b> Get your contacts again for up to 7 days.",
+    "🗺️ <b>Choose your audience.</b> Get contacts from the states or business type you want.",
+    "🌅 <b>Be first.</b> Download 15 minutes before free members.",
+    "⭐ <b>Stand out.</b> A star shows beside your name.",
+    "🚫 <b>No adverts.</b> Nothing to disturb you."];
   const pay = status === "pending"
     ? `<div class="${box} text-center animate-pulse"><div class="text-3xl">⏳</div><h2 class="font-extrabold">Payment not yet confirmed</h2><p class="text-sm">We're checking it. This can take up to 24 hours.</p></div><div class="text-center">${support}</div>`
     : `<div class="${box}">${status === "rejected" ? `<p class="text-sm text-red-500">Your last receipt was rejected: ${esc(vip.pay.reason)}</p>${support}` : ""}
