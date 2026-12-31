@@ -76,3 +76,59 @@ render = function () {
 const priorGo = go;
 go = (route) => { priorGo(route); if (db) { loadInfo(); if (state.route === "admin") loadPeople(); } };
 if (db) loadInfo(); else render();
+
+// ☰ Menu and information pages
+PROTECTED.push("account");
+const para = (title, lines) => `<div class="${box}"><h1 class="text-lg font-extrabold">${title}</h1>${lines.map((l) => `<p class="text-sm leading-relaxed">${l}</p>`).join("")}</div>`;
+const PAGES = {
+  how: () => para("How it works", ["1. Sign up with your own WhatsApp number.", "2. Join the day's list before closing time and keep your password.", "3. After release, download the VCF contact file.", "<b>iPhone:</b> open the file in Files, then choose to add all contacts.", "<b>Android:</b> open the file with Contacts, or use Import inside your Contacts app.", "Status views usually need both people to have saved each other."]),
+  privacy: () => para("Privacy Policy", ["<b>What we collect:</b> your name, email, WhatsApp number and the days you join.", "<b>Who sees it:</b> members who join the same day get your name and number after you consent. The owner can see and manage accounts.", "<b>Where it is kept:</b> our database provider is Supabase and the website is hosted by GitHub.", "<b>How long:</b> until you delete your account. Contact files already downloaded stay on other members' phones and we cannot remove them.", "<b>Your rights:</b> you can ask to see, correct or delete your data, and complain to the Nigeria Data Protection Commission.", "Contact: vaystaviews@gmail.com"]),
+  terms: () => para("Terms and rules", ["You must be 18 or older.", "Use only your own WhatsApp number.", "No spam, scams, harassment or illegal adverts.", "Do not sell or repost contact lists.", "Breaking these rules can get your account banned or deleted.", "We do not guarantee any number of Status views. VaystaViews is not part of WhatsApp."]),
+  account: () => `<div class="space-y-3">
+    <form onsubmit="handleSaveProfile(event)" class="${box}"><h1 class="text-lg font-extrabold">My account</h1>
+      <input name="displayName" value="${esc(state.currentUser.displayName)}" class="${inp}"/>
+      <input name="email" readonly value="${esc(state.currentUser.email)}" class="${inp}"/>
+      <p class="text-xs">WhatsApp: ${esc(mine.registered || "Not set yet")}</p><button class="${btn}">Save name</button></form>
+    <div class="${box}"><input id="pw" type="password" placeholder="New password (8+ characters)" class="${inp}"/><button onclick="changePassword()" class="${btn}">Change password</button></div>
+    <div class="${box}"><button onclick="deleteMe()" class="${btn} text-red-500">Delete my account</button></div></div>`,
+};
+async function changePassword() {
+  const password = document.getElementById("pw").value;
+  if (password.length < 8) return toast("Use at least 8 characters.", "err");
+  const { error } = await db.auth.updateUser({ password });
+  if (error) return toast(esc(error.message), "err");
+  document.getElementById("pw").value = "";
+  toast("Password changed.");
+}
+async function deleteMe() {
+  if (!confirm("Delete your account and number for good?")) return;
+  const { error } = await db.rpc("delete_me");
+  if (error) return toast(esc(error.message), "err");
+  await db.auth.signOut({ scope: "local" });
+  await loadUser(null);
+  go("home");
+  toast("Account deleted.");
+}
+function toggleMenu() { state.menu = !state.menu; render(); }
+
+const menulessRender = render;
+render = function () {
+  menulessRender();
+  const app = document.getElementById("app");
+  const header = app.querySelector("header");
+  if (!header) return;
+  app.querySelector('form[onsubmit^="handleSaveProfile"]')?.remove();
+  if (PAGES[state.route]) header.insertAdjacentHTML("afterend", PAGES[state.route]());
+  header.firstElementChild.lastElementChild.insertAdjacentHTML("beforeend", `<button onclick="toggleMenu()" aria-label="Menu" class="${btn} text-lg">☰</button>`);
+  if (state.route === "register") app.querySelector('form[onsubmit^="handleRegister"]')?.insertAdjacentHTML("beforeend", `<p class="text-xs">By signing up you agree to the Terms and Privacy Policy in the ☰ menu.</p>`);
+  if (!state.menu) return;
+  const user = state.currentUser;
+  const items = [user.id && ["My account", "go('account')"], user.role === "admin" && ["👑 Admin", "go('admin')"], ["How it works", "go('how')"], ["🚀 Share with friends", "shareSite()"], ["💼 For business owners", "location.href='mailto:vaystaviews@gmail.com?subject=Advertise'"], ["Contact support", "location.href='mailto:vaystaviews@gmail.com'"], ["Privacy Policy", "go('privacy')"], ["Terms and rules", "go('terms')"], user.id ? ["Log out", "logout()"] : ["Log in", "go('login')"]].filter(Boolean);
+  app.insertAdjacentHTML("beforeend", `<div class="fixed inset-0 z-50 bg-black/60" onclick="if(event.target===this)toggleMenu()">
+    <div class="ml-auto h-full w-72 max-w-[85%] overflow-y-auto bg-[var(--card)] p-4 pt-12 space-y-2">
+    <button onclick="toggleMenu()" class="${btn}">✕ Close</button>
+    ${items.map(([label, run]) => `<button onclick="state.menu=false;render();${run.replace(/"/g, "&quot;")}" class="block w-full text-left ${btn} py-3 text-sm">${label}</button>`).join("")}</div></div>`);
+};
+const menulessGo = go;
+go = (route) => { state.menu = false; menulessGo(route); };
+render();
