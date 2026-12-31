@@ -249,3 +249,84 @@ render = function () {
 const vipGo = go;
 go = (route) => { vipGo(route); if (db) { loadVip(); if (state.route === "admin") loadPays(); } };
 if (db) db.auth.onAuthStateChange(() => setTimeout(loadVip, 0));
+
+// ---- Dashboard, old files and Spotlight ----
+let hub = null, spots = [];
+const ref = new URLSearchParams(location.search).get("ref");
+try { if (ref) localStorage.setItem("vv-ref", ref); } catch {}
+async function loadHub() {
+  const s = await db.rpc("spotlight");
+  const session = (await db.auth.getSession()).data.session;
+  let next = null;
+  if (session) {
+    let code = ref;
+    try { code = localStorage.getItem("vv-ref") || ref; } catch {}
+    if (code) await db.rpc("claim_ref", { p_ref: code });
+    const h = await db.rpc("my_home");
+    if (h.error) return;
+    next = h.data;
+  }
+  if (JSON.stringify([next, s.data]) !== JSON.stringify([hub, spots])) { hub = next; spots = s.data || []; render(); }
+}
+shareSite = async () => {
+  const text = SHARE + (hub ? "?ref=" + hub.ref : "");
+  try {
+    if (navigator.share) await navigator.share({ text });
+    else { await navigator.clipboard.writeText(text); toast("Copied. Paste it anywhere."); }
+  } catch (e) { if (e.name !== "AbortError") toast("Could not share.", "err"); }
+};
+async function claimSpot() {
+  if (!confirm("Show your name and WhatsApp number publicly on the home page for 7 days?")) return;
+  const { error } = await db.rpc("claim_spot");
+  if (error) return toast(esc(error.message), "err");
+  toast("You are in the Spotlight!");
+  loadHub();
+}
+const fileRows = () => hub.files.map((f) => {
+  const today = f.day === hub.today, on = vip?.active;
+  let action = `<span class="text-xs">❌ You didn't drop your number</span>`;
+  if (f.joined) action = on || (today && f.used < 2)
+    ? `<button type="button" onclick="dl('${f.day}')" class="rounded-lg sh-green px-3 py-2 text-xs font-bold cursor-pointer">Download${on ? "" : ` (${2 - f.used} left)`}</button>`
+    : `<button type="button" onclick="go('premium')" class="${btn}">🔒 ${today ? "Go Premium for more" : "Go Premium to access old downloads"}</button>`;
+  return `<div class="flex items-center justify-between gap-2 border-t border-[var(--border)] py-2"><div class="text-sm font-bold">${today ? "Today" : f.day}<div class="text-xs font-normal">${f.n} contacts</div></div><div class="text-right">${action}</div></div>`;
+}).join("");
+renderDownload = () => !hub ? para("Downloads", ["Loading…"]) : `<div class="space-y-3">
+  ${vip?.active ? `<form id="filters" class="${box}"><details class="text-sm"><summary>Choose states (none = All)</summary><div class="grid grid-cols-2 gap-1 pt-2">${STATES.map((s) => `<label><input type="checkbox" name="states" value="${s}"/> ${s}</label>`).join("")}</div></details>
+    <select name="category" class="${inp}"><option value="">All businesses</option>${opts(CATS)}</select></form>` : ""}
+  <div class="${box}"><h1 class="text-lg font-extrabold">📂 Your files</h1>${fileRows()}</div></div>`;
+async function dl(day) {
+  const form = document.getElementById("filters"), f = form ? new FormData(form) : null;
+  const states = f ? f.getAll("states") : [];
+  const { data, error } = await db.rpc("get_list", { p_code: "", p_date: day, p_states: states.length ? states : null, p_category: f?.get("category") || null });
+  if (error) return toast(esc(error.message), "err");
+  if (!data.length) return toast("No contacts in this list.");
+  const clean = (v) => String(v).replace(/[\r\n;,\\]/g, " ");
+  const a = document.createElement("a");
+  a.href = URL.createObjectURL(new Blob([data.map((c) => `BEGIN:VCARD\r\nVERSION:3.0\r\nN:;${clean(c.name)};;;\r\nFN:${clean(c.name)}\r\nTEL;TYPE=CELL:${clean(c.phone)}\r\nEND:VCARD`).join("\r\n")], { type: "text/vcard" }));
+  a.download = "vaystaviews-" + day + ".vcf";
+  a.click();
+  if (!vip?.active) setTimeout(loadHub, 500);
+}
+const hubRender = render;
+render = function () {
+  hubRender();
+  const app = document.getElementById("app"), header = app.querySelector("header");
+  if (!header) return;
+  app.querySelectorAll("p").forEach((p) => {
+    if (p.innerHTML.includes("Missed a download?")) p.innerHTML = "📂 <b>Old lists.</b> Download every list you joined, any time.";
+  });
+  if (state.route === "premium") app.querySelector('form[onsubmit^="sendReceipt"]')?.insertAdjacentHTML("afterbegin", `<p class="text-xs">After approval we add your number to the list every day automatically. You can switch this off in My account.</p>`);
+  if (state.route === "home" && spots.length) header.insertAdjacentHTML("afterend", `<div class="${box} mb-4"><h2 class="font-extrabold">🌟 Spotlight</h2>${spots.map((s) => `<div class="flex justify-between gap-2"><span class="text-sm">${esc(s.name)}</span><a href="https://wa.me/${esc(s.phone.replace(/\D/g, ""))}" target="_blank" rel="noopener" class="${btn}">WhatsApp</a></div>`).join("")}</div>`);
+  if (state.route !== "dashboard" || !hub) return;
+  const joined = hub.files.some((f) => f.day === hub.today && f.joined);
+  header.insertAdjacentHTML("afterend", `<div class="space-y-3 mb-3">
+    <div class="${box}"><p class="text-sm font-bold">${joined ? "✅ Your number is in today's list" : "⚠️ You have not dropped your number today"}</p><p class="text-xs">🟢 ${mine.count} people have joined · opens at ${fmt12(state.schedule.release)}</p></div>
+    ${vip?.active ? `<div class="${box}"><p class="text-sm font-bold">⭐ ${hub.left} days left · ends ${esc(hub.until)}</p><div class="h-3 rounded-full bg-[var(--border)]"><div class="h-3 rounded-full sh-green" style="width:${Math.min(100, (hub.left / 30) * 100)}%"></div></div></div>` : ""}
+    <div class="grid grid-cols-2 gap-3"><div class="${box}"><p class="text-xs">Days joined</p><p class="text-2xl font-extrabold">${hub.days}</p></div><div class="${box}"><p class="text-xs">Contacts in your files</p><p class="text-2xl font-extrabold">${hub.contacts}</p></div></div>
+    <div class="${box}"><h2 class="font-extrabold">🌟 Get in the Spotlight free</h2><p class="text-sm">Invite 10 friends who join a list. Your name and WhatsApp button go on the home page for a week.</p>
+      <p class="text-sm font-bold">${Math.min(hub.invited, 10)} of 10 invited${hub.spot ? " · live until " + esc(hub.spot) : ""}</p>
+      <button onclick="shareSite()" class="${btn}">Share my invite link</button>${hub.invited >= 10 ? ` <button onclick="claimSpot()" class="${btn}">Claim my week</button>` : ""}</div></div>`);
+};
+const hubGo = go;
+go = (route) => { hubGo(route); if (db) loadHub(); };
+if (db) db.auth.onAuthStateChange(() => setTimeout(loadHub, 0));
