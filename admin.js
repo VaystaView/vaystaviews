@@ -132,3 +132,114 @@ render = function () {
 const menulessGo = go;
 go = (route) => { state.menu = false; menulessGo(route); };
 render();
+
+// ---- Premium ----
+const STATES = "Abia,Adamawa,Akwa Ibom,Anambra,Bauchi,Bayelsa,Benue,Borno,Cross River,Delta,Ebonyi,Edo,Ekiti,Enugu,FCT Abuja,Gombe,Imo,Jigawa,Kaduna,Kano,Katsina,Kebbi,Kogi,Kwara,Lagos,Nasarawa,Niger,Ogun,Ondo,Osun,Oyo,Plateau,Rivers,Sokoto,Taraba,Yobe,Zamfara".split(",");
+const CATS = ["Fashion", "Food", "Phones & Tech", "Beauty", "Services", "Other", "Not a business"];
+let vip = null, pays = { pending: [], states: {} };
+PROTECTED.push("premium");
+const opts = (list, chosen) => list.map((v) => `<option ${v === chosen ? "selected" : ""}>${v}</option>`).join("");
+const big = "w-full rounded-xl sh-green px-4 py-3 text-sm font-bold cursor-pointer";
+const support = `<a href="mailto:vaystaviews@gmail.com?subject=Premium%20help" class="${btn} inline-block">💬 Contact support</a>`;
+
+async function loadVip() {
+  const session = (await db.auth.getSession()).data.session;
+  let next = null;
+  if (session) { const { data, error } = await db.rpc("my_premium"); if (error) return; next = data; }
+  if (JSON.stringify(next) !== JSON.stringify(vip)) { vip = next; render(); }
+}
+async function loadPays() {
+  const { data, error } = await db.rpc("admin_payments");
+  if (!error) { pays = data; render(); }
+}
+async function saveProfileExtra(e) {
+  e.preventDefault();
+  const f = new FormData(e.target);
+  const { error } = await db.rpc("set_profile", { p_state: f.get("state"), p_category: f.get("category"), p_auto: f.get("auto") === "on" });
+  if (error) return toast(esc(error.message), "err");
+  toast("Saved.");
+  loadVip();
+}
+const shrink = async (file) => {
+  const img = await createImageBitmap(file), k = Math.min(1, 1100 / Math.max(img.width, img.height));
+  const c = document.createElement("canvas");
+  c.width = img.width * k; c.height = img.height * k;
+  c.getContext("2d").drawImage(img, 0, 0, c.width, c.height);
+  return c.toDataURL("image/jpeg", 0.7);
+};
+async function sendReceipt(e) {
+  e.preventDefault();
+  const f = new FormData(e.target), button = e.target.querySelector("button");
+  button.disabled = true;
+  try {
+    const { error } = await db.rpc("submit_payment", { p_sender: f.get("sender"), p_receipt: await shrink(f.get("receipt")) });
+    if (error) throw error;
+    toast("Receipt sent.");
+    await loadVip();
+  } catch (err) { toast(esc(err.message || "Could not send that picture."), "err"); button.disabled = false; }
+}
+async function review(id, ok) {
+  let reason = "";
+  if (ok && !confirm("Have you seen the money in your PalmPay app?")) return;
+  if (!ok) { reason = prompt("Why are you rejecting it?"); if (!reason) return; }
+  const { error } = await db.rpc("review_payment", { p_id: id, p_approve: ok, p_reason: reason });
+  if (error) return toast(esc(error.message), "err");
+  loadPays();
+}
+
+renderPremium = () => {
+  if (!vip) return para("Premium", ["Loading…"]);
+  const status = vip.pay?.status;
+  const perks = ["⚡ Auto-join every day", "📥 Lists from days you joined in the last 7 days", "🗺️ Filter by state and business category", "🌅 List 15 minutes early", "⭐ Premium star", "🚫 No adverts"];
+  const pay = status === "pending"
+    ? `<div class="${box} text-center animate-pulse"><div class="text-3xl">⏳</div><h2 class="font-extrabold">Payment not yet confirmed</h2><p class="text-sm">We're checking it. This can take up to 24 hours.</p></div><div class="text-center">${support}</div>`
+    : `<div class="${box}">${status === "rejected" ? `<p class="text-sm text-red-500">Your last receipt was rejected: ${esc(vip.pay.reason)}</p>${support}` : ""}
+        <p class="text-sm">Transfer <b>₦5,000</b> (30 days) to:</p><p class="text-2xl font-extrabold">916 324 4306</p><p class="text-sm">PalmPay · Segun Inioluwa Olabamiji</p>
+        <form onsubmit="sendReceipt(event)" class="space-y-2"><input name="sender" required placeholder="Name on the account you paid from" class="${inp}"/>
+        <label class="block text-xs">Receipt screenshot<input name="receipt" type="file" accept="image/*" required class="${inp}"/></label><button class="${big}">I have paid, send receipt</button></form></div>`;
+  return `<div class="space-y-3">${para("⭐ Premium · ₦5,000 a month", perks)}
+    ${vip.active ? `<div class="${box}"><h2 class="font-extrabold">✅ Premium active until ${esc(vip.until)}</h2></div>` : ""}${pay}</div>`;
+};
+renderDownload = () => {
+  const on = vip?.active;
+  return `<form onsubmit="handleDownload(event)" class="${box}"><h1 class="text-lg font-extrabold">Download contacts</h1>
+    ${on ? `<label class="block text-xs">List<select name="date" class="${inp}"><option value="">Today</option>${opts(vip.dates)}</select></label>
+      <details class="text-sm"><summary>States (none ticked = All)</summary><div class="grid grid-cols-2 gap-1 pt-2">${STATES.map((s) => `<label><input type="checkbox" name="states" value="${s}"/> ${s}</label>`).join("")}</div></details>
+      <label class="block text-xs">Business category<select name="category" class="${inp}"><option value="">All</option>${opts(CATS)}</select></label>`
+    : `<input name="pass" required value="${esc(mine.code || "")}" placeholder="Your password" class="${inp}"/>`}
+    <button class="${big}">Download VCF</button></form>`;
+};
+handleDownload = async (e) => {
+  e.preventDefault();
+  const f = new FormData(e.target), states = f.getAll("states");
+  const { data, error } = await db.rpc("get_list", { p_code: f.get("pass") || "", p_date: f.get("date") || null, p_states: states.length ? states : null, p_category: f.get("category") || null });
+  if (error) return toast(esc(error.message), "err");
+  if (!data.length) return toast("No contacts match.");
+  const clean = (v) => String(v).replace(/[\r\n;,\\]/g, " ");
+  const a = document.createElement("a");
+  a.href = URL.createObjectURL(new Blob([data.map((c) => `BEGIN:VCARD\r\nVERSION:3.0\r\nN:;${clean(c.name)};;;\r\nFN:${clean(c.name)}\r\nTEL;TYPE=CELL:${clean(c.phone)}\r\nEND:VCARD`).join("\r\n")], { type: "text/vcard" }));
+  a.download = "vaystaviews-contacts.vcf";
+  a.click();
+};
+const basePrivacy = PAGES.privacy;
+PAGES.privacy = () => basePrivacy() + para("State, business and payments", ["Your state and business category are used so Premium members can filter lists you join.", "Payment receipts and the sender's name are seen by the owner to confirm payment."]);
+
+const vipRender = render;
+render = function () {
+  vipRender();
+  const app = document.getElementById("app"), header = app.querySelector("header");
+  if (!header || !vip || !state.currentUser.id) return;
+  if (vip.active) app.querySelectorAll("p").forEach((p) => { if (p.textContent === "Sponsored") p.parentElement.remove(); });
+  if (vip.active && state.route === "dashboard") app.querySelector("h1")?.append(" ⭐");
+  if (state.route === "account" || (!vip.state && state.route === "dashboard")) header.insertAdjacentHTML("afterend", `<form onsubmit="saveProfileExtra(event)" class="${box} mb-3"><h2 class="font-extrabold">Your state and business</h2>
+    <select name="state" required class="${inp}"><option value="">Pick your state</option>${opts(STATES, vip.state)}</select>
+    <select name="category" class="${inp}">${opts(CATS, vip.category || "Not a business")}</select>
+    ${vip.active ? `<label class="block text-sm"><input type="checkbox" name="auto" ${vip.auto ? "checked" : ""}/> Auto-join every day. I agree my name and number are shared with each day's list.</label>` : ""}
+    <button class="${btn}">Save</button></form>`);
+  if (state.route === "admin" && state.currentUser.role === "admin") header.insertAdjacentHTML("afterend", `<div class="space-y-3 mb-3"><div class="${box}"><h2 class="font-extrabold">Payments waiting: ${pays.pending.length}</h2></div>
+    ${pays.pending.map((p) => `<div class="${box}"><p class="text-sm"><b>${esc(p.name)}</b> · ${esc(p.phone || "")}<br>Paid from: ${esc(p.sender)}</p><img src="${esc(p.receipt)}" alt="Receipt" class="w-full rounded-xl"/><button onclick="review(${p.id},true)" class="${btn}">✅ Approve</button> <button onclick="review(${p.id},false)" class="${btn}">❌ Reject</button></div>`).join("")}
+    <div class="${box}"><h2 class="font-extrabold">Members by state</h2><p class="text-sm">${Object.entries(pays.states).map(([s, n]) => `${esc(s)}: ${n}`).join("<br>")}</p></div></div>`);
+};
+const vipGo = go;
+go = (route) => { vipGo(route); if (db) { loadVip(); if (state.route === "admin") loadPays(); } };
+if (db) db.auth.onAuthStateChange(() => setTimeout(loadVip, 0));
