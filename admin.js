@@ -330,3 +330,39 @@ render = function () {
 const hubGo = go;
 go = (route) => { hubGo(route); if (db) loadHub(); };
 if (db) db.auth.onAuthStateChange(() => setTimeout(loadHub, 0));
+
+// ---- Design polish and Add to Home Screen ----
+const HOME_URL = "https://vaystaview.github.io/vaystaviews/", ICON = HOME_URL + "vaystaviews-pfp.png";
+const manifest = { name: "VaystaViews", short_name: "VaystaViews", start_url: HOME_URL, scope: HOME_URL, display: "standalone",
+  background_color: "#0a0c0b", theme_color: "#0a0c0b", icons: [{ src: ICON, sizes: "1080x1080", type: "image/png" }] };
+document.head.insertAdjacentHTML("beforeend", `<link rel="apple-touch-icon" href="${ICON}">
+<link rel="manifest" href="data:application/manifest+json,${encodeURIComponent(JSON.stringify(manifest))}">
+<meta name="apple-mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-title" content="VaystaViews">
+<style>
+body{padding-top:env(safe-area-inset-top);background-image:radial-gradient(60rem 30rem at 50% -8rem,rgba(34,197,94,.16),transparent);background-repeat:no-repeat}
+#app .rounded-3xl,#app .rounded-2xl{box-shadow:0 10px 30px -18px rgba(0,0,0,.35)}
+#app button,#app a{transition:transform .12s ease,filter .12s ease}
+#app button:active,#app a:active{transform:scale(.96)}
+#app .sh-green{background-image:linear-gradient(135deg,#22c55e,#15803d);box-shadow:0 8px 20px -10px rgba(22,163,74,.8)}
+#app .sh-dark-card{background-image:linear-gradient(150deg,#12251a,#0a0c0b 60%)}
+#app section h1{background:linear-gradient(100deg,var(--foreground) 45%,#16a34a);-webkit-background-clip:text;background-clip:text;color:transparent}
+#app input:focus,#app select:focus{outline:3px solid rgba(34,197,94,.45);outline-offset:1px}
+</style>`);
+
+let installPrompt = null;
+addEventListener("beforeinstallprompt", (e) => { e.preventDefault(); installPrompt = e; render(); });
+async function installApp() {
+  if (installPrompt) { installPrompt.prompt(); await installPrompt.userChoice; installPrompt = null; return render(); }
+  toast(/iphone|ipad/i.test(navigator.userAgent) ? "Tap Share, then Add to Home Screen." : "Open your browser menu, then tap Add to Home screen.");
+}
+const polishRender = render;
+render = function () {
+  polishRender();
+  const app = document.getElementById("app");
+  const installed = matchMedia("(display-mode: standalone)").matches || navigator.standalone;
+  if (installed || (state.route !== "home" && state.route !== "dashboard")) return;
+  app.insertAdjacentHTML("beforeend", `<div class="${box} mt-3 flex items-center gap-3"><img src="${ICON}" alt="" class="h-12 w-12 rounded-xl"/>
+    <div class="flex-1"><p class="text-sm font-extrabold">Get VaystaViews on your phone</p><p class="text-xs">Open it like an app.</p></div>
+    <button onclick="installApp()" class="rounded-xl sh-green px-4 py-2 text-xs font-bold cursor-pointer">Add</button></div>`);
+};
+render();
